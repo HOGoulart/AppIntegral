@@ -22,7 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-dados/
+/dados/
 
 # Só no computador do autor (instruções do projeto com dados pessoais e configs locais)
 CLAUDE.md

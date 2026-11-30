@@ -8,6 +8,8 @@ export type Turma = {
   disciplina: string;
   cor: string;
   origemArquivo: string;
+  /** Link do Google Planilhas, quando importada por link (permite atualizar com um toque). */
+  origemLink?: string;
   importadoEm: string;
   mapeamentoColunas?: Record<string, string>;
 };

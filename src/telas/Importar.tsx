@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { salvarTurma } from '../dados/db';
 import {
   detectarIntegral, ErroImportacao, mapeamentoPorNomes, nomesDoMapeamento, parsePlanilha,
   type Mapeamento, type ResultadoImportacao,
 } from '../importacao/parserIntegral';
+import { baixarDoLink, ErroLink } from '../importacao/link';
 import type { Aba } from '../importacao/xlsx';
 import type { Turma } from '../modelo/tipos';
 import { CORES, novoId } from '../util';
@@ -22,11 +23,21 @@ const temConteudo = (a: Aba) => a.linhas.some((l) => l?.some((c) => String(c ?? 
  * Fluxo: escolher arquivo → escolher aba (se houver mais de uma) →
  * (modelo Integral: automático | outro modelo: mapear colunas) → nome, disciplina e cor → salvar.
  */
-export function Importar({ turmaExistente, coresUsadas, onFim }: { turmaExistente?: Turma; coresUsadas: string[]; onFim: () => void }) {
+export function Importar({
+  turmaExistente, coresUsadas, atualizarDoLink = false, onFim,
+}: {
+  turmaExistente?: Turma;
+  coresUsadas: string[];
+  /** Busca de novo a planilha pelo link salvo na turma, sem passar pela escolha de arquivo. */
+  atualizarDoLink?: boolean;
+  onFim: () => void;
+}) {
   const [etapa, setEtapa] = useState<Etapa>({ tipo: 'arquivo' });
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [lendo, setLendo] = useState(false);
+  const [link, setLink] = useState(turmaExistente?.origemLink ?? '');
+  const [linkUsado, setLinkUsado] = useState<string | undefined>();
   const [id] = useState(() => turmaExistente?.id ?? novoId());
   const [nome, setNome] = useState(turmaExistente?.nome ?? '');
   const [disciplina, setDisciplina] = useState(turmaExistente?.disciplina ?? '');
@@ -61,21 +72,50 @@ export function Importar({ turmaExistente, coresUsadas, onFim }: { turmaExistent
     setEtapa({ tipo: 'mapear', arquivo, aba });
   }
 
+  async function abrirPlanilha(nomeArquivo: string, dados: Uint8Array) {
+    const { lerPlanilha } = await import('../importacao/xlsx'); // SheetJS só carrega quando precisa
+    const abas = lerPlanilha(dados).filter(temConteudo);
+    if (abas.length === 0) setErro('Esta planilha não tem nenhuma aba com conteúdo.');
+    else if (abas.length === 1) processarAba(nomeArquivo, abas[0]);
+    else setEtapa({ tipo: 'aba', arquivo: nomeArquivo, abas });
+  }
+
   async function escolherArquivo(f: File) {
     setErro('');
     setLendo(true);
     try {
-      const { lerPlanilha } = await import('../importacao/xlsx'); // SheetJS só carrega quando precisa
-      const abas = lerPlanilha(new Uint8Array(await f.arrayBuffer())).filter(temConteudo);
-      if (abas.length === 0) setErro('Este arquivo não tem nenhuma aba com conteúdo.');
-      else if (abas.length === 1) processarAba(f.name, abas[0]);
-      else setEtapa({ tipo: 'aba', arquivo: f.name, abas });
+      setLinkUsado(undefined);
+      await abrirPlanilha(f.name, new Uint8Array(await f.arrayBuffer()));
     } catch {
       setErro('Não consegui abrir o arquivo. Confira se é uma planilha .xlsx.');
     } finally {
       setLendo(false);
     }
   }
+
+  async function buscarLink(texto: string) {
+    setErro('');
+    setLendo(true);
+    try {
+      const { dados, nome: nomeArquivo, link: limpo } = await baixarDoLink(texto);
+      setLinkUsado(limpo);
+      await abrirPlanilha(nomeArquivo, dados);
+    } catch (e) {
+      setErro(e instanceof ErroLink ? e.message : 'Não consegui ler a planilha deste link.');
+    } finally {
+      setLendo(false);
+    }
+  }
+
+  // "Atualizar": busca pelo link salvo assim que a tela abre (uma vez só).
+  const jaBuscou = useRef(false);
+  useEffect(() => {
+    if (atualizarDoLink && turmaExistente?.origemLink && !jaBuscou.current) {
+      jaBuscou.current = true;
+      buscarLink(turmaExistente.origemLink);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function salvar() {
     if (etapa.tipo !== 'confirmar') return;
@@ -87,6 +127,8 @@ export function Importar({ turmaExistente, coresUsadas, onFim }: { turmaExistent
         disciplina: disciplina.trim(),
         cor,
         origemArquivo: etapa.arquivo,
+        // Link do Google Planilhas (permite "Atualizar" depois); importar por arquivo remove o link.
+        ...(linkUsado ? { origemLink: linkUsado } : {}),
         importadoEm: new Date().toISOString(),
         // Guarda as colunas escolhidas à mão (pelo nome do cabeçalho) para a próxima reimportação.
         ...(etapa.manual ? { mapeamentoColunas: nomesDoMapeamento(etapa.aba.linhas, etapa.mapeamento) } : {}),
@@ -102,29 +144,61 @@ export function Importar({ turmaExistente, coresUsadas, onFim }: { turmaExistent
   return (
     <div className="pilha">
       <div className="linha-titulo">
-        <h2>{turmaExistente ? `Reimportar ${turmaExistente.nome}` : 'Importar planejamento'}</h2>
+        <h2>{turmaExistente ? `${atualizarDoLink ? 'Atualizar' : 'Reimportar'} ${turmaExistente.nome}` : 'Importar planejamento'}</h2>
         <button className="texto" onClick={onFim}>Cancelar</button>
       </div>
 
-      {etapa.tipo === 'arquivo' && (
+      {etapa.tipo === 'arquivo' && lendo && atualizarDoLink && <p className="suave">Buscando a versão mais recente da planilha…</p>}
+
+      {etapa.tipo === 'arquivo' && !(atualizarDoLink && (lendo || !erro)) && (
         <>
-          <p className="suave">
-            No Google Planilhas: <strong>Arquivo → Fazer download → Microsoft Excel (.xlsx)</strong>. Depois escolha o arquivo aqui.
-          </p>
-          {turmaExistente && <p className="aviso">As aulas atuais desta turma serão substituídas pelas do novo arquivo.</p>}
-          <label className="botao-arquivo primario">
-            {lendo ? 'Lendo…' : 'Escolher arquivo .xlsx'}
-            <input
-              type="file"
-              accept=".xlsx,.xls,.ods,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              disabled={lendo}
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                e.target.value = '';
-                if (f) escolherArquivo(f);
+          {turmaExistente && <p className="aviso">As aulas atuais desta turma serão substituídas pelas da planilha.</p>}
+
+          <section className="cartao pilha-curta">
+            <h3>Pelo link do Google Planilhas</h3>
+            <p className="suave pequeno">
+              Na planilha: <strong>Compartilhar → Acesso geral → Qualquer pessoa com o link</strong> (Leitor) →{' '}
+              <strong>Copiar link</strong>. Depois cole aqui.
+            </p>
+            <form
+              className="linha-link"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (link.trim()) buscarLink(link);
               }}
-            />
-          </label>
+            >
+              <input
+                type="url"
+                inputMode="url"
+                placeholder="https://docs.google.com/spreadsheets/…"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                aria-label="Link do Google Planilhas"
+                disabled={lendo}
+              />
+              <button className="primario" disabled={lendo || !link.trim()}>{lendo ? 'Buscando…' : 'Buscar'}</button>
+            </form>
+          </section>
+
+          <section className="cartao pilha-curta">
+            <h3>Ou por arquivo .xlsx</h3>
+            <p className="suave pequeno">
+              No computador: <strong>Arquivo → Fazer download → Microsoft Excel (.xlsx)</strong>.
+            </p>
+            <label className="botao-arquivo">
+              {lendo ? 'Lendo…' : 'Escolher arquivo'}
+              <input
+                type="file"
+                accept=".xlsx,.xls,.ods,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                disabled={lendo}
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) escolherArquivo(f);
+                }}
+              />
+            </label>
+          </section>
         </>
       )}
 

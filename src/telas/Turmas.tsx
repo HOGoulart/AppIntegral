@@ -19,7 +19,7 @@ export function Turmas({ abrirImportacao = false }: { abrirImportacao?: boolean 
     }
     return r;
   }, []);
-  const [importando, setImportando] = useState<{ turma?: Turma } | null>(abrirImportacao ? {} : null);
+  const [importando, setImportando] = useState<{ turma?: Turma; atualizar?: boolean } | null>(abrirImportacao ? {} : null);
   const [editando, setEditando] = useState<string | null>(null);
   const [grade, setGrade] = useState<Turma | null>(null);
 
@@ -28,7 +28,7 @@ export function Turmas({ abrirImportacao = false }: { abrirImportacao?: boolean 
   if (importando)
     return (
       <main className="tela">
-        <Importar turmaExistente={importando.turma} coresUsadas={turmas.map((t) => t.cor)} onFim={() => setImportando(null)} />
+        <Importar turmaExistente={importando.turma} atualizarDoLink={importando.atualizar} coresUsadas={turmas.map((t) => t.cor)} onFim={() => setImportando(null)} />
       </main>
     );
 
@@ -61,10 +61,13 @@ export function Turmas({ abrirImportacao = false }: { abrirImportacao?: boolean 
                     {r.horarios ? ' · com horários' : ''}
                   </p>
                 )}
-                <p className="pequeno suave">{t.origemArquivo} · importado em {dataBr(t.importadoEm.slice(0, 10))}</p>
+                <p className="pequeno suave">
+                  {t.origemLink ? 'Google Planilhas' : 'Arquivo'}: {t.origemArquivo} · atualizado em {dataBr(t.importadoEm.slice(0, 10))}
+                </p>
                 <div className="acoes">
                   <button onClick={() => setEditando(t.id)}>Editar</button>
                   <button onClick={() => setGrade(t)}>Horários</button>
+                  {t.origemLink && <button onClick={() => setImportando({ turma: t, atualizar: true })}>Atualizar</button>}
                   <button onClick={() => setImportando({ turma: t })}>Reimportar</button>
                   <button
                     className="perigo"

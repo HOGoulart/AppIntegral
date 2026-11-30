@@ -193,3 +193,9 @@ select {
 .obrigatorio { color: var(--perigo); }
 .previa-aulas { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 button.alinhar-esquerda { align-self: flex-start; padding-left: 0; }
+
+/* ---------- importação por link ---------- */
+.linha-link { display: flex; gap: 8px; }
+.linha-link input { flex: 1; min-width: 0; }
+.linha-link button { flex: none; }
+.pilha-curta h3 { margin: 0; }

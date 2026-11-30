@@ -48,25 +48,42 @@ function texto(c: Celula): string {
   return String(c).replace(/\r\n/g, '\n').trim();
 }
 
-// ---------- cabeçalho ----------
+// ---------- cabeçalho e mapeamento ----------
 
-/** Reconhece o campo de um cabeçalho do modelo Integral (ou parecido). */
+/** Qual linha é o cabeçalho e qual coluna (índice) guarda cada campo. */
+export type Mapeamento = { linhaCabecalho: number; colunas: Partial<Record<Campo, number>> };
+
+export const CAMPOS: { campo: Campo; rotulo: string; obrigatorio?: boolean }[] = [
+  { campo: 'data', rotulo: 'Data da aula', obrigatorio: true },
+  { campo: 'tema', rotulo: 'Tema / unidade', obrigatorio: true },
+  { campo: 'objetos', rotulo: 'Objetos do conhecimento / conteúdo' },
+  { campo: 'metodologias', rotulo: 'Metodologia' },
+  { campo: 'procedimentos', rotulo: 'Procedimentos / atividades' },
+  { campo: 'competencia', rotulo: 'Competência' },
+  { campo: 'habilidade', rotulo: 'Habilidade' },
+  { campo: 'numero', rotulo: 'Nº da aula' },
+  { campo: 'trimestre', rotulo: 'Trimestre' },
+  { campo: 'ajustes', rotulo: 'Ajustes / observações' },
+];
+
+/** Reconhece o campo pelo texto do cabeçalho (modelo Integral e nomes parecidos). */
 export function campoDoCabecalho(cab: string): Campo | undefined {
-  const n = normalizar(cab);
+  const n = normalizar(cab).replace(/[:.]$/, '');
   if (!n) return undefined;
-  if (n.startsWith('aula')) return 'numero';
-  if (n.startsWith('cronograma') || n === 'data' || n === 'dia') return 'data';
+  if (/^(aulas?|n|no|nº|n°|numero)( da aula)?$/.test(n)) return 'numero';
+  if (n.startsWith('cronograma') || /^(data|dia|datas)\b/.test(n)) return 'data';
   if (n.startsWith('competencia')) return 'competencia';
   if (n.startsWith('habilidade')) return 'habilidade';
-  if (n.startsWith('tema') || n.startsWith('unidade')) return 'tema';
-  if (n.startsWith('objeto')) return 'objetos';
-  if (n.startsWith('procedimento')) return 'procedimentos';
-  if (n.startsWith('metodologia')) return 'metodologias';
-  if (n.startsWith('ajuste')) return 'ajustes';
+  if (/^(tema|unidade|assunto|titulo|capitulo)/.test(n)) return 'tema';
+  if (/^(objeto|conteudo)/.test(n)) return 'objetos';
+  if (/^(procedimento|atividade)/.test(n)) return 'procedimentos';
+  if (/^(metodologia|estrategia)/.test(n)) return 'metodologias';
+  if (/^(ajuste|observac|obs\b)/.test(n)) return 'ajustes';
   if (n === 'tri' || n.startsWith('trimestre')) return 'trimestre';
   return undefined;
 }
 
+/** Linha de cabeçalho do modelo Integral: tem "Cronograma" e "Tema". */
 export function acharCabecalho(linhas: Celula[][], limite = 30): number {
   for (let i = 0; i < Math.min(linhas.length, limite); i++) {
     const ns = (linhas[i] ?? []).map(normalizar);
@@ -75,13 +92,64 @@ export function acharCabecalho(linhas: Celula[][], limite = 30): number {
   return -1;
 }
 
-function mapearColunas(cab: Celula[]): Partial<Record<Campo, number>> {
+export function mapearColunas(cab: Celula[]): Partial<Record<Campo, number>> {
   const mapa: Partial<Record<Campo, number>> = {};
-  cab.forEach((c, i) => {
+  (cab ?? []).forEach((c, i) => {
     const campo = campoDoCabecalho(texto(c));
     if (campo && mapa[campo] === undefined) mapa[campo] = i;
   });
   return mapa;
+}
+
+/** Mapeamento automático do modelo Integral, ou undefined se a planilha for de outro modelo. */
+export function detectarIntegral(linhas: Celula[][]): Mapeamento | undefined {
+  const i = acharCabecalho(linhas);
+  if (i < 0) return undefined;
+  const colunas = mapearColunas(linhas[i]);
+  return colunas.data !== undefined && colunas.tema !== undefined ? { linhaCabecalho: i, colunas } : undefined;
+}
+
+/**
+ * Palpite de cabeçalho para planilhas de outros modelos: a linha (entre as primeiras 20)
+ * que mais reconhece campos; no empate, a que tem mais células de texto.
+ */
+export function sugerirCabecalho(linhas: Celula[][]): number {
+  let melhor = 0;
+  let nota = -1;
+  for (let i = 0; i < Math.min(linhas.length, 20); i++) {
+    const l = linhas[i] ?? [];
+    const textos = l.filter((c) => typeof c === 'string' && c.trim() && !/^\d/.test(c.trim())).length;
+    const n = Object.keys(mapearColunas(l)).length * 100 + textos;
+    if (textos >= 2 && n > nota) [melhor, nota] = [i, n];
+  }
+  return melhor;
+}
+
+/** Converte o mapeamento em nomes de cabeçalho (para salvar na turma e reaproveitar na reimportação). */
+export function nomesDoMapeamento(linhas: Celula[][], m: Mapeamento): Record<string, string> {
+  const cab = linhas[m.linhaCabecalho] ?? [];
+  const nomes: Record<string, string> = {};
+  for (const [campo, i] of Object.entries(m.colunas)) if (i !== undefined && texto(cab[i])) nomes[campo] = texto(cab[i]);
+  return nomes;
+}
+
+/** Reencontra um mapeamento salvo (por nome de cabeçalho) numa planilha, mesmo com colunas em outra ordem. */
+export function mapeamentoPorNomes(linhas: Celula[][], nomes: Record<string, string>): Mapeamento | undefined {
+  const pares = Object.entries(nomes).map(([campo, nome]) => [campo as Campo, normalizar(nome)] as const);
+  if (!pares.some(([c]) => c === 'data') || !pares.some(([c]) => c === 'tema')) return undefined;
+  for (let i = 0; i < Math.min(linhas.length, 30); i++) {
+    const ns = (linhas[i] ?? []).map(normalizar);
+    const colunas: Partial<Record<Campo, number>> = {};
+    if (pares.every(([campo, nome]) => (colunas[campo] = ns.indexOf(nome)) >= 0)) return { linhaCabecalho: i, colunas };
+  }
+  return undefined;
+}
+
+/** Índice de coluna → letra (0 → A, 26 → AA). */
+export function letraColuna(i: number): string {
+  let s = '';
+  for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
+  return s;
 }
 
 // ---------- datas ----------
@@ -176,18 +244,30 @@ const FIM_DE_SEMANA = /^(sabado|domingo)\b/;
 
 // ---------- parser principal ----------
 
+/** Planilha no modelo Integral (cabeçalho detectado automaticamente). */
 export function parsePlanilhaIntegral(
   linhas: Celula[][],
   opcoes: { turmaId: string; anoPadrao?: number },
 ): ResultadoImportacao {
-  const iCab = acharCabecalho(linhas);
-  if (iCab < 0)
+  const mapeamento = detectarIntegral(linhas);
+  if (!mapeamento)
     throw new ErroImportacao(
       'Não encontrei a linha de cabeçalho com "Cronograma" e "Tema". Esta planilha não segue o modelo Integral.',
     );
-  const col = mapearColunas(linhas[iCab]);
+  return parsePlanilha(linhas, { ...opcoes, mapeamento });
+}
+
+const SEM_AULA = /^(feriado|recesso|ferias|sem aula|nao (havera|ha) aula|ponto facultativo|conselho de classe)/;
+
+/** Lê as aulas de qualquer planilha, dado o mapeamento de colunas. */
+export function parsePlanilha(
+  linhas: Celula[][],
+  opcoes: { turmaId: string; mapeamento: Mapeamento; anoPadrao?: number },
+): ResultadoImportacao {
+  const iCab = opcoes.mapeamento.linhaCabecalho;
+  const col = opcoes.mapeamento.colunas;
   if (col.data === undefined || col.tema === undefined)
-    throw new ErroImportacao('O cabeçalho precisa ter as colunas "Cronograma" e "Tema".');
+    throw new ErroImportacao('Indique as colunas da data e do tema.');
 
   // Título e datas de início/fim nas linhas acima do cabeçalho.
   const acima = linhas.slice(0, iCab);
@@ -203,7 +283,17 @@ export function parsePlanilhaIntegral(
       const d = lerData(c, 0);
       if (d && !d.startsWith('0')) datasAcima.push(d);
     }
-  const ano = datasAcima.length ? +datasAcima[0].slice(0, 4) : (opcoes.anoPadrao ?? new Date().getFullYear());
+  // Ano para datas sem ano ("03/02"): o das datas acima do cabeçalho; senão, o primeiro ano completo da coluna de datas.
+  const anoDaColuna = () => {
+    for (const l of linhas.slice(iCab + 1)) {
+      const d = lerData((l ?? [])[col.data!], 0);
+      if (d && !d.startsWith('0')) return +d.slice(0, 4);
+    }
+    return undefined;
+  };
+  const ano = datasAcima.length
+    ? +datasAcima[0].slice(0, 4)
+    : (anoDaColuna() ?? opcoes.anoPadrao ?? new Date().getFullYear());
 
   const aulas: Aula[] = [];
   const diasSemAula = new Map<string, DiaSemAula>();
@@ -231,6 +321,12 @@ export function parsePlanilhaIntegral(
         avisos.push(`Linha ${nLinha}: data não reconhecida ("${texto(celData)}").`);
       }
       ignoradas++;
+      continue;
+    }
+
+    // Outros modelos costumam escrever o feriado na própria coluna do tema.
+    if (tema && SEM_AULA.test(normalizar(tema)) && !pega(l, 'objetos')) {
+      if (!diasSemAula.has(data)) diasSemAula.set(data, { turmaId: opcoes.turmaId, data, rotulo: tema });
       continue;
     }
 

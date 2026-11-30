@@ -1,15 +1,27 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#1f5fbf"/>
-  <!-- calendário (dentro da área segura de 60% para ícone mascarável) -->
-  <rect x="136" y="150" width="240" height="220" rx="28" fill="#ffffff"/>
-  <rect x="136" y="150" width="240" height="64" rx="28" fill="#cfe0fb"/>
-  <rect x="136" y="186" width="240" height="28" fill="#cfe0fb"/>
-  <rect x="186" y="124" width="22" height="56" rx="11" fill="#ffffff"/>
-  <rect x="304" y="124" width="22" height="56" rx="11" fill="#ffffff"/>
-  <circle cx="196" cy="262" r="16" fill="#1f5fbf"/>
-  <circle cx="256" cy="262" r="16" fill="#16a34a"/>
-  <circle cx="316" cy="262" r="16" fill="#dc2626"/>
-  <circle cx="196" cy="320" r="16" fill="#9aa8bd"/>
-  <circle cx="256" cy="320" r="16" fill="#9aa8bd"/>
-  <circle cx="316" cy="320" r="16" fill="#9aa8bd"/>
+  <!-- Ícone do Professor Integral: três pessoas (cores do Colégio Integral) segurando um calendário.
+       Conteúdo reduzido para caber no círculo seguro dos ícones mascaráveis do Android. -->
+  <defs>
+    <clipPath id="folha"><rect x="100" y="214" width="312" height="226" rx="34"/></clipPath>
+  </defs>
+  <rect width="512" height="512" fill="#ffffff"/>
+  <g transform="translate(256 256) scale(0.84) translate(-256 -272)">
+    <g fill="none" stroke-width="22" stroke-linecap="round">
+      <path d="M128 226 A48 48 0 0 1 224 226" stroke="#E2231A"/>
+      <path d="M288 226 A48 48 0 0 1 384 226" stroke="#F5C400"/>
+      <path d="M206 214 A50 50 0 0 1 306 214" stroke="#1C1C1C"/>
+    </g>
+    <circle cx="176" cy="140" r="24" fill="#E2231A"/>
+    <circle cx="336" cy="140" r="24" fill="#F5C400"/>
+    <circle cx="256" cy="122" r="26" fill="#1C1C1C"/>
+    <rect x="100" y="214" width="312" height="226" rx="34" fill="#ffffff"/>
+    <rect x="100" y="214" width="312" height="66" fill="#6F6F6F" clip-path="url(#folha)"/>
+    <rect x="107" y="221" width="298" height="212" rx="27" fill="none" stroke="#6F6F6F" stroke-width="14"/>
+    <circle cx="186" cy="330" r="19" fill="#E2231A"/>
+    <circle cx="256" cy="330" r="19" fill="#1C1C1C"/>
+    <circle cx="326" cy="330" r="19" fill="#F5C400"/>
+    <circle cx="186" cy="390" r="19" fill="#C8C8C8"/>
+    <circle cx="256" cy="390" r="19" fill="#C8C8C8"/>
+    <circle cx="326" cy="390" r="19" fill="#C8C8C8"/>
+  </g>
 </svg>

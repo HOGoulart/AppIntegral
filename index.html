@@ -12,6 +12,13 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="Planejamento" />
     <title>Professor Integral</title>
+    <script>
+      // Abre já com as cores do tema escolhido (evita piscar no tema padrão).
+      try {
+        var v = JSON.parse(localStorage.getItem('tema-aplicado') || 'null');
+        if (v) for (var k in v) document.documentElement.style.setProperty(k, v[k]);
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

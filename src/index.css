@@ -16,24 +16,9 @@
   color: var(--texto);
   background: var(--fundo);
   -webkit-text-size-adjust: 100%;
+  color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fundo: #12161c;
-    --superficie: #1b2129;
-    --texto: #e7ebf0;
-    --suave: #9aa5b4;
-    --borda: #2c3540;
-    --primaria: #5b9bff;
-    --primaria-texto: #0b1220;
-    --perigo: #ff6b6b;
-    --aviso: #e3b341;
-    --prova: #f0685e;
-    --correcao: #9b7fe0;
-    --revisao: #48a874;
-    --feriado: #2a313b;
-  }
-}
+/* As cores de cada tema são aplicadas por src/tema.ts. */
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--fundo); }
@@ -199,3 +184,14 @@ button.alinhar-esquerda { align-self: flex-start; padding-left: 0; }
 .linha-link input { flex: 1; min-width: 0; }
 .linha-link button { flex: none; }
 .pilha-curta h3 { margin: 0; }
+
+/* ---------- temas ---------- */
+.temas { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.temas button { display: flex; flex-direction: column; gap: 8px; padding: 8px; text-align: left; border-radius: 12px; }
+.temas .ativo { border-color: var(--primaria); outline: 2px solid var(--primaria); }
+.mini { border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; border: 1px solid rgba(127, 127, 127, 0.2); }
+.mini-cartao { border-radius: 6px; padding: 6px; display: flex; align-items: center; gap: 6px; }
+.mini-linha { flex: 1; height: 6px; border-radius: 3px; opacity: 0.6; }
+.mini-botao { height: 14px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 0.6rem; font-weight: 700; }
+.temas .nome-tema { font-weight: 600; font-size: 0.95rem; line-height: 1.2; }
+.temas .desc-tema { font-size: 0.8rem; color: var(--suave); line-height: 1.2; }

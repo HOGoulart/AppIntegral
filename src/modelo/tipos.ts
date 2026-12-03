@@ -42,3 +42,19 @@ export type Horario = {
   inicio: string; // "07:30"
   fim: string;
 };
+
+/** Marcação feita pelo professor numa aula que não aconteceu ou ficou pela metade. */
+export type EstadoMarcacao = 'nao-realizada' | 'incompleta';
+
+/**
+ * Identificada por turma + data + ordem no dia (e não pelo id da aula), para continuar valendo
+ * depois de atualizar ou reimportar a planilha.
+ */
+export type Marcacao = {
+  turmaId: string;
+  data: string;
+  ordemNoDia: number;
+  estado: EstadoMarcacao;
+  nota?: string;
+  marcadoEm: string;
+};

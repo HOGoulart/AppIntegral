@@ -19,8 +19,8 @@ type Paleta = {
 export type Tema = { id: string; nome: string; descricao: string; claro: Paleta; escuro: Paleta };
 
 // Cores de significado (prova, correção…) iguais em todos os temas, para não confundir.
-const STATUS_CLARO = { perigo: '#c62828', aviso: '#9a6700', prova: '#d1453b', correcao: '#7c5cc4', revisao: '#2f855a' };
-const STATUS_ESCURO = { perigo: '#ff6b6b', aviso: '#e3b341', prova: '#f0685e', correcao: '#9b7fe0', revisao: '#48a874' };
+const STATUS_CLARO = { perigo: '#c62828', aviso: '#9a6700', prova: '#d1453b', correcao: '#7c5cc4', revisao: '#2f855a', pendente: '#b45f06', 'pendente-texto': '#ffffff' };
+const STATUS_ESCURO = { perigo: '#ff6b6b', aviso: '#e3b341', prova: '#f0685e', correcao: '#9b7fe0', revisao: '#48a874', pendente: '#f0a040', 'pendente-texto': '#1f1405' };
 
 export const TEMAS: Tema[] = [
   {

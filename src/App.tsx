@@ -46,7 +46,7 @@ export default function App() {
           <button className={aba === 'config' ? 'ativo' : ''} onClick={() => setAba('config')}>Configurações</button>
         </nav>
       </div>
-      {aulaAberta && <AulaDetalhe id={aulaAberta} onVoltar={() => history.back()} />}
+      {aulaAberta && <AulaDetalhe key={aulaAberta} id={aulaAberta} onVoltar={() => history.back()} abrirAula={abrirAula} />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { Aula, DiaSemAula, Horario, Perfil, Turma } from '../modelo/tipos';
+import type { Aula, DiaSemAula, Horario, Marcacao, Perfil, Turma } from '../modelo/tipos';
 
 type Config = { chave: 'perfil'; valor: Perfil };
 
@@ -10,6 +10,7 @@ class Banco extends Dexie {
   aulas!: EntityTable<Aula, 'id'>;
   diasSemAula!: Dexie.Table<DiaSemAula, [string, string]>;
   horarios!: Dexie.Table<Horario, [string, number, number]>;
+  marcacoes!: Dexie.Table<Marcacao, [string, string, number]>;
 
   constructor() {
     super('professor-integral');
@@ -19,6 +20,9 @@ class Banco extends Dexie {
       aulas: 'id, turmaId, data',
       diasSemAula: '[turmaId+data], turmaId, data',
       horarios: '[turmaId+diaSemana+ordemNoDia], turmaId',
+    });
+    this.version(2).stores({
+      marcacoes: '[turmaId+data+ordemNoDia], turmaId',
     });
   }
 }
@@ -45,8 +49,9 @@ export async function salvarTurma(turma: Turma, aulas: Aula[], dias: DiaSemAula[
 }
 
 export async function removerTurma(id: string): Promise<void> {
-  await db.transaction('rw', [db.turmas, db.aulas, db.diasSemAula, db.horarios], async () => {
+  await db.transaction('rw', [db.turmas, db.aulas, db.diasSemAula, db.horarios, db.marcacoes], async () => {
     await db.aulas.where('turmaId').equals(id).delete();
+    await db.marcacoes.where('turmaId').equals(id).delete();
     await db.diasSemAula.where('turmaId').equals(id).delete();
     await db.horarios.where('turmaId').equals(id).delete();
     await db.turmas.delete(id);
@@ -54,8 +59,9 @@ export async function removerTurma(id: string): Promise<void> {
 }
 
 export async function apagarTudo(): Promise<void> {
-  await db.transaction('rw', [db.config, db.turmas, db.aulas, db.diasSemAula, db.horarios], async () => {
-    await Promise.all([db.config.clear(), db.turmas.clear(), db.aulas.clear(), db.diasSemAula.clear(), db.horarios.clear()]);
+  const tabelas = [db.config, db.turmas, db.aulas, db.diasSemAula, db.horarios, db.marcacoes];
+  await db.transaction('rw', tabelas, async () => {
+    await Promise.all(tabelas.map((t) => t.clear()));
   });
 }
 
@@ -70,4 +76,11 @@ export async function salvarGrade(turmaId: string, horarios: Horario[]): Promise
     await db.horarios.where('turmaId').equals(turmaId).delete();
     await db.horarios.bulkAdd(horarios);
   });
+}
+
+/** Marca uma aula como não realizada/incompleta; `undefined` desmarca. */
+export async function marcarAula(aula: Aula, estado?: Marcacao['estado'], nota?: string): Promise<void> {
+  const chave: [string, string, number] = [aula.turmaId, aula.data, aula.ordemNoDia];
+  if (!estado) return db.marcacoes.delete(chave);
+  await db.marcacoes.put({ turmaId: aula.turmaId, data: aula.data, ordemNoDia: aula.ordemNoDia, estado, nota: nota?.trim() || undefined, marcadoEm: new Date().toISOString() });
 }

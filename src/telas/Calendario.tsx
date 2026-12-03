@@ -4,17 +4,18 @@ import {
   DIAS_CURTOS, MESES, deIso, ehProva, gradeDoMes, hojeIso, ordenarAulasDoDia, ROTULO_TIPO, somarDias, tituloDia,
 } from '../calendario';
 import { db, ordenarTurmas } from '../dados/db';
-import type { Aula, DiaSemAula, Perfil } from '../modelo/tipos';
+import type { Aula, DiaSemAula, Marcacao, Perfil } from '../modelo/tipos';
+import { calcularPendencias, marcacoesPorAula, ROTULO_MARCACAO, type Pendencia } from '../pendencias';
 import { nomeExibido, saudacao } from '../util';
 
 type InfoDia = { aulas: Aula[]; feriados: DiaSemAula[] };
 
 export function Calendario({ perfil, irParaTurmas, abrirAula }: { perfil: Perfil; irParaTurmas: () => void; abrirAula: (id: string) => void }) {
   const dados = useLiveQuery(async () => {
-    const [turmas, aulas, dias, horarios] = await Promise.all([
-      db.turmas.toArray().then(ordenarTurmas), db.aulas.toArray(), db.diasSemAula.toArray(), db.horarios.toArray(),
+    const [turmas, aulas, dias, horarios, marcacoes] = await Promise.all([
+      db.turmas.toArray().then(ordenarTurmas), db.aulas.toArray(), db.diasSemAula.toArray(), db.horarios.toArray(), db.marcacoes.toArray(),
     ]);
-    return { turmas, aulas, dias, horarios };
+    return { turmas, aulas, dias, horarios, marcacoes };
   }, []);
 
   const hoje = hojeIso();
@@ -27,6 +28,12 @@ export function Calendario({ perfil, irParaTurmas, abrirAula }: { perfil: Perfil
     dados?.aulas.forEach((a) => pega(a.data).aulas.push(a));
     dados?.dias.forEach((f) => pega(f.data).feriados.push(f));
     return m;
+  }, [dados]);
+
+  const marcas = useMemo(() => {
+    const aulas = dados?.aulas ?? [];
+    const marcacoes = dados?.marcacoes ?? [];
+    return { porAula: marcacoesPorAula(aulas, marcacoes), pendencias: calcularPendencias(aulas, marcacoes) };
   }, [dados]);
 
   if (!dados) return null;
@@ -107,14 +114,18 @@ export function Calendario({ perfil, irParaTurmas, abrirAula }: { perfil: Perfil
         variasTurmas={turmas.length > 1}
         mudarDia={(n) => selecionar(somarDias(selecionado, n))}
         abrirAula={abrirAula}
+        marcacoes={marcas.porAula}
+        pendencias={marcas.pendencias}
       />
     </main>
   );
 }
 
 function PainelDia({
-  dia, info, itens, nomeTurma, variasTurmas, mudarDia, abrirAula,
+  dia, info, itens, nomeTurma, variasTurmas, mudarDia, abrirAula, marcacoes, pendencias,
 }: {
+  marcacoes: Map<string, Marcacao>;
+  pendencias: Map<string, Pendencia[]>;
   dia: string;
   info?: InfoDia;
   itens: ReturnType<typeof ordenarAulasDoDia>;
@@ -155,6 +166,10 @@ function PainelDia({
               <span className="quando">{horario ? `${horario.inicio}–${horario.fim}` : `${aula.ordemNoDia}ª aula`}</span>
               <span className="turma" style={{ color: turma.cor }}>{turma.nome}</span>
               {aula.tipo !== 'aula' && <span className={`selo selo-${aula.tipo}`}>{ROTULO_TIPO[aula.tipo]}</span>}
+              {marcacoes.has(aula.id) && <span className="selo selo-marcada">{ROTULO_MARCACAO[marcacoes.get(aula.id)!.estado]}</span>}
+              {pendencias.has(aula.id) && (
+                <span className="selo selo-pendente">+{pendencias.get(aula.id)!.length} pendente{pendencias.get(aula.id)!.length > 1 ? 's' : ''}</span>
+              )}
             </span>
             <span className="tema">{aula.tema}</span>
           </button>

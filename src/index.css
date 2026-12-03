@@ -12,6 +12,8 @@
   --correcao: #7c5cc4;
   --revisao: #2f855a;
   --feriado: #e6e8ec;
+  --pendente: #b45f06;
+  --pendente-texto: #ffffff;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--texto);
   background: var(--fundo);
@@ -57,7 +59,7 @@ button.texto { border: none; background: none; color: var(--primaria); padding: 
 
 .campo { display: flex; flex-direction: column; gap: 6px; border: none; padding: 0; margin: 0; }
 .campo > span, .campo > legend { font-size: 0.9rem; color: var(--suave); padding: 0; margin-bottom: 6px; }
-input {
+input, textarea {
   font: inherit; font-size: 16px; /* evita zoom no iPhone */
   min-height: 44px; padding: 10px 12px;
   border-radius: 10px; border: 1px solid var(--borda);
@@ -195,3 +197,14 @@ button.alinhar-esquerda { align-self: flex-start; padding-left: 0; }
 .mini-botao { height: 14px; border-radius: 5px; display: flex; align-items: center; justify-content: center; font-size: 0.6rem; font-weight: 700; }
 .temas .nome-tema { font-weight: 600; font-size: 0.95rem; line-height: 1.2; }
 .temas .desc-tema { font-size: 0.8rem; color: var(--suave); line-height: 1.2; }
+
+/* ---------- marcações e pendências ---------- */
+.selos { display: flex; gap: 6px; flex-wrap: wrap; }
+.selo-marcada { background: var(--pendente); color: var(--pendente-texto); }
+.selo-pendente { background: none; color: var(--pendente); border: 1.5px solid var(--pendente); padding: 1px 7px; }
+.pendencias { border-left-color: var(--pendente); }
+.item-pendente { display: flex; flex-direction: column; align-items: stretch; gap: 4px; text-align: left; padding: 10px 12px; }
+.item-pendente .tema { font-weight: 600; }
+.limitar { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nota { font-size: 0.9rem; font-style: italic; }
+textarea { resize: vertical; line-height: 1.4; }

@@ -219,13 +219,24 @@ export function lerTitulo(titulo: string): InfoTitulo {
 
 // ---------- tipo da aula ----------
 
-export function inferirTipo(tema: string): TipoAula {
-  const n = normalizar(tema);
+function tipoPeloTexto(n: string): TipoAula | undefined {
   if (n.startsWith('correcao')) return 'correcao';
   if (n.startsWith('revisao')) return 'revisao';
   if (/^\d+\s*[ªao°]?\s*reavaliacao/.test(n) || /reavaliacao\s*[–—-]/.test(n) || n.startsWith('reavaliacao'))
     return 'reavaliacao';
   if (/^\d+\s*[ªao°]?\s*avaliacao/.test(n) || n.startsWith('avaliacao')) return 'avaliacao';
+  return undefined;
+}
+
+/**
+ * Tipo da aula. Olha primeiro o tema; algumas planilhas (ex.: 9º ano) deixam no tema só "Tema 1 e 2"
+ * e escrevem "1ª Avaliação" nos objetos do conhecimento, e a correção só aparece na metodologia
+ * ("Corrigir a 1ª avaliação…").
+ */
+export function inferirTipo(tema: string, objetos = '', metodologias = ''): TipoAula {
+  const pelaColuna = tipoPeloTexto(normalizar(tema)) ?? tipoPeloTexto(normalizar(objetos));
+  if (pelaColuna) return pelaColuna;
+  if (/^corrigir (a|as) \d+\s*[ªao°]?\s*(re)?avaliac/.test(normalizar(metodologias))) return 'correcao';
   return 'aula';
 }
 
@@ -357,7 +368,7 @@ export function parsePlanilha(
       competencia,
       habilidade: pega(l, 'habilidade'),
       ...(ajustes ? { ajustes } : {}),
-      tipo: inferirTipo(tema),
+      tipo: inferirTipo(tema, pega(l, 'objetos'), pega(l, 'metodologias')),
     });
   }
 

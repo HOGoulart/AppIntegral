@@ -64,6 +64,8 @@ describe('migração do formato antigo (turma = planilha)', () => {
     await antigo.table('turmas').put({ id: 't1', nome: '2ª série', disciplina: 'Física', cor: '#16a34a', origemArquivo: 'x.xlsx', importadoEm: '2026-12-01' });
     const velha = (data: string, ordemNoDia: number) => ({ id: `t1-${data}-${ordemNoDia}`, turmaId: 't1', data, ordemNoDia, tema: `${data}/${ordemNoDia}`, tipo: 'aula' });
     await antigo.table('aulas').bulkAdd([velha('2027-02-04', 1), velha('2027-02-03', 2), velha('2027-02-03', 1)]);
+    // Prova escrita nos objetos (modelo do 9º ano), importada antes de o app reconhecer.
+    await antigo.table('aulas').add({ ...velha('2027-02-10', 1), tema: 'Tema 1 e 2', objetos: '1ª Avaliação', metodologias: '' });
     await antigo.table('diasSemAula').add({ turmaId: 't1', data: '2027-02-10', rotulo: 'Recesso' });
     await antigo.table('horarios').bulkAdd([
       { turmaId: 't1', diaSemana: 3, ordemNoDia: 1, inicio: '07:10', fim: '08:00' },
@@ -77,7 +79,9 @@ describe('migração do formato antigo (turma = planilha)', () => {
     expect(await novo.planejamentos.get('t1')).toMatchObject({ nome: '2ª série', disciplina: 'Física', origemArquivo: 'x.xlsx' });
     expect(await novo.turmas.get('t1')).toEqual({ id: 't1', nome: '2ª série', cor: '#16a34a', planejamentoId: 't1' });
     const aulas = (await novo.aulas.toArray()).sort((a, b) => a.sequencia - b.sequencia);
-    expect(aulas.map((a) => [a.sequencia, a.tema, a.planejamentoId])).toEqual([[1, '2027-02-03/1', 't1'], [2, '2027-02-03/2', 't1'], [3, '2027-02-04/1', 't1']]);
+    expect(aulas.map((a) => [a.sequencia, a.tema, a.tipo])).toEqual([
+      [1, '2027-02-03/1', 'aula'], [2, '2027-02-03/2', 'aula'], [3, '2027-02-04/1', 'aula'], [4, 'Tema 1 e 2', 'avaliacao'],
+    ]);
     expect(await novo.feriados.toArray()).toEqual([{ planejamentoId: 't1', data: '2027-02-10', rotulo: 'Recesso' }]);
     expect(await novo.marcas.toArray()).toEqual([{ turmaId: 't1', indice: 3, estado: 'incompleta', nota: 'x', marcadoEm: '' }]);
     const grade = await lerGrade();

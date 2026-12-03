@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable, type Transaction } from 'dexie';
 import type { Aula, DiaSemAula, GradeSemanal, Marcacao, Perfil, Planejamento, Turma } from '../modelo/tipos';
+import { inferirTipo } from '../importacao/parserIntegral';
 import { CORES, novoId } from '../util';
 
 type Config = { chave: 'perfil'; valor: Perfil } | { chave: 'grade'; valor: GradeSemanal };
@@ -34,6 +35,10 @@ class Banco extends Dexie {
       })
       .upgrade(migrarParaV3);
     this.version(4).stores({ diasSemAula: null, horarios: null, marcacoes: null });
+    // v5: provas escritas nos objetos do conhecimento (ex.: 9º ano) passam a ser reconhecidas sem reimportar.
+    this.version(5).upgrade((tx) =>
+      tx.table('aulas').toCollection().modify((a: Aula) => { a.tipo = inferirTipo(a.tema, a.objetos, a.metodologias); }),
+    );
   }
 }
 

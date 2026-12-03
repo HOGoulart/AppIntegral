@@ -40,6 +40,14 @@ describe('inferirTipo', () => {
     ['Revisão Enem – Mecânica', 'revisao'],
     ['3. Campo elétrico (Física 2)', 'aula'],
   ])('%s → %s', (tema, tipo) => expect(inferirTipo(tema)).toBe(tipo));
+
+  it('prova escrita nos objetos do conhecimento (modelo do 9º ano)', () => {
+    expect(inferirTipo('Tema 1 e 2', '1ª Avaliação')).toBe('avaliacao');
+    expect(inferirTipo('Tema 3 e 4', '2ª Reavaliação')).toBe('reavaliacao');
+    expect(inferirTipo('Tema 1 e 2', 'Ramos da Física.', 'Corrigir a 1ª avaliação na lousa com os alunos')).toBe('correcao');
+    expect(inferirTipo('Tema 5', 'Trabalho: Espectroscópio caseiro', 'Orientar a construção')).toBe('aula');
+    expect(inferirTipo('3. Ondas', 'Avaliar o som…'.replace('Avaliar', 'Ondas'), 'Corrigir exercícios')).toBe('aula');
+  });
 });
 
 describe('parsePlanilhaIntegral (sintético)', () => {
@@ -88,6 +96,15 @@ describe.skipIf(!temDados)('planilhas reais em dados/', () => {
     const r = ler('2serie');
     const dia = r.aulas.filter((a) => a.data === '2027-02-03');
     expect(dia.map((a) => a.ordemNoDia)).toEqual([1, 2]);
+  });
+
+  it.each([
+    ['9ano', 6, 6, 6],
+    ['2serie', 6, 6, 12],
+    ['3serie', 6, 6, 12],
+  ])('%s: %i avaliações, %i reavaliações e %i correções', (n, av, reav, corr) => {
+    const conta = (t: string) => ler(n).aulas.filter((a) => a.tipo === t).length;
+    expect([conta('avaliacao'), conta('reavaliacao'), conta('correcao')]).toEqual([av, reav, corr]);
   });
 
   it.each(['9ano', '2serie', '3serie'])('%s: números de aula sequenciais e sem avisos', (n) => {

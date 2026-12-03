@@ -48,7 +48,7 @@ export function MapearColunas({
   const previa = useMemo(() => {
     if (colunas.data === undefined || colunas.tema === undefined) return { erro: 'Escolha pelo menos as colunas da data e do tema.' };
     try {
-      return { resultado: parsePlanilha(linhas, { turmaId: 'previa', mapeamento: { linhaCabecalho: linhaCab, colunas } }) };
+      return { resultado: parsePlanilha(linhas, { planejamentoId: 'previa', mapeamento: { linhaCabecalho: linhaCab, colunas } }) };
     } catch (e) {
       return { erro: e instanceof ErroImportacao ? e.message : 'Não consegui ler com estas colunas.' };
     }

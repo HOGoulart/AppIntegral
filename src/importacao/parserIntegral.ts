@@ -247,7 +247,7 @@ const FIM_DE_SEMANA = /^(sabado|domingo)\b/;
 /** Planilha no modelo Integral (cabeçalho detectado automaticamente). */
 export function parsePlanilhaIntegral(
   linhas: Celula[][],
-  opcoes: { turmaId: string; anoPadrao?: number },
+  opcoes: { planejamentoId: string; anoPadrao?: number },
 ): ResultadoImportacao {
   const mapeamento = detectarIntegral(linhas);
   if (!mapeamento)
@@ -262,7 +262,7 @@ const SEM_AULA = /^(feriado|recesso|ferias|sem aula|nao (havera|ha) aula|ponto f
 /** Lê as aulas de qualquer planilha, dado o mapeamento de colunas. */
 export function parsePlanilha(
   linhas: Celula[][],
-  opcoes: { turmaId: string; mapeamento: Mapeamento; anoPadrao?: number },
+  opcoes: { planejamentoId: string; mapeamento: Mapeamento; anoPadrao?: number },
 ): ResultadoImportacao {
   const iCab = opcoes.mapeamento.linhaCabecalho;
   const col = opcoes.mapeamento.colunas;
@@ -326,13 +326,13 @@ export function parsePlanilha(
 
     // Outros modelos costumam escrever o feriado na própria coluna do tema.
     if (tema && SEM_AULA.test(normalizar(tema)) && !pega(l, 'objetos')) {
-      if (!diasSemAula.has(data)) diasSemAula.set(data, { turmaId: opcoes.turmaId, data, rotulo: tema });
+      if (!diasSemAula.has(data)) diasSemAula.set(data, { planejamentoId: opcoes.planejamentoId, data, rotulo: tema });
       continue;
     }
 
     if (!tema) {
       if (competencia) {
-        if (!diasSemAula.has(data)) diasSemAula.set(data, { turmaId: opcoes.turmaId, data, rotulo: competencia });
+        if (!diasSemAula.has(data)) diasSemAula.set(data, { planejamentoId: opcoes.planejamentoId, data, rotulo: competencia });
       } else {
         ignoradas++;
       }
@@ -343,8 +343,9 @@ export function parsePlanilha(
     ordemPorDia.set(data, ordem);
     const ajustes = pega(l, 'ajustes');
     aulas.push({
-      id: `${opcoes.turmaId}-${data}-${ordem}`,
-      turmaId: opcoes.turmaId,
+      id: `${opcoes.planejamentoId}-${aulas.length + 1}`,
+      planejamentoId: opcoes.planejamentoId,
+      sequencia: aulas.length + 1,
       data,
       ordemNoDia: ordem,
       numero: col.numero === undefined ? undefined : lerNumero(l[col.numero]),

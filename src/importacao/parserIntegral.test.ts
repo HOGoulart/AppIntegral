@@ -55,7 +55,7 @@ describe('parsePlanilhaIntegral (sintético)', () => {
     ['', '10/02 quarta-feira', 'Recesso (Carnaval)', '', '', '', '', '', '', '1º'],
     ['', '', '', '', '', '', '', '', '', ''],
   ];
-  const r = parsePlanilhaIntegral(linhas, { turmaId: 't' });
+  const r = parsePlanilhaIntegral(linhas, { planejamentoId: 't' });
   it('lê aulas, ordem no dia e feriados sem duplicar', () => {
     expect(r.info.ano).toBe(2027);
     expect(r.info.turma).toBe('Z');
@@ -63,10 +63,10 @@ describe('parsePlanilhaIntegral (sintético)', () => {
       ['2027-02-03', 1, 'aula', 1],
       ['2027-02-03', 2, 'avaliacao', 1],
     ]);
-    expect(r.diasSemAula).toEqual([{ turmaId: 't', data: '2027-02-10', rotulo: 'Recesso (Carnaval)' }]);
+    expect(r.diasSemAula).toEqual([{ planejamentoId: 't', data: '2027-02-10', rotulo: 'Recesso (Carnaval)' }]);
   });
   it('falha com mensagem clara se não houver cabeçalho', () => {
-    expect(() => parsePlanilhaIntegral([['a', 'b']], { turmaId: 't' })).toThrow(/Cronograma/);
+    expect(() => parsePlanilhaIntegral([['a', 'b']], { planejamentoId: 't' })).toThrow(/Cronograma/);
   });
 });
 
@@ -74,7 +74,7 @@ const arquivo = (n: string) => new URL(`../../dados/${n}.xlsx`, import.meta.url)
 const temDados = ['9ano', '2serie', '3serie'].every((n) => existsSync(arquivo(n)));
 
 describe.skipIf(!temDados)('planilhas reais em dados/', () => {
-  const ler = (n: string) => parsePlanilhaIntegral(lerPlanilha(readFileSync(arquivo(n)))[0].linhas, { turmaId: n });
+  const ler = (n: string) => parsePlanilhaIntegral(lerPlanilha(readFileSync(arquivo(n)))[0].linhas, { planejamentoId: n });
 
   it('3ª série: 81 aulas e 9 dias sem aula', () => {
     const r = ler('3serie');

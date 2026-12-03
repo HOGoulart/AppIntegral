@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { salvarTurma } from '../dados/db';
+import { criarTurma, db, salvarPlanejamento, sugerirPlanejamento } from '../dados/db';
 import {
   detectarIntegral, ErroImportacao, mapeamentoPorNomes, nomesDoMapeamento, parsePlanilha,
   type Mapeamento, type ResultadoImportacao,
 } from '../importacao/parserIntegral';
 import { baixarDoLink, ErroLink } from '../importacao/link';
 import type { Aba } from '../importacao/xlsx';
-import type { Turma } from '../modelo/tipos';
-import { CORES, novoId } from '../util';
+import type { Planejamento, Turma } from '../modelo/tipos';
+import { novoId } from '../util';
 import { MapearColunas } from './MapearColunas';
 import { ResumoImportacao } from './ResumoImportacao';
 
@@ -21,14 +21,14 @@ const temConteudo = (a: Aba) => a.linhas.some((l) => l?.some((c) => String(c ?? 
 
 /**
  * Fluxo: escolher arquivo → escolher aba (se houver mais de uma) →
- * (modelo Integral: automático | outro modelo: mapear colunas) → nome, disciplina e cor → salvar.
+ * (modelo Integral: automático | outro modelo: mapear colunas) → nome, disciplina e turmas → salvar.
  */
 export function Importar({
-  turmaExistente, coresUsadas, atualizarDoLink = false, onFim,
+  planoExistente, turmas, atualizarDoLink = false, onFim,
 }: {
-  turmaExistente?: Turma;
-  coresUsadas: string[];
-  /** Busca de novo a planilha pelo link salvo na turma, sem passar pela escolha de arquivo. */
+  planoExistente?: Planejamento;
+  turmas: Turma[];
+  /** Busca de novo a planilha pelo link salvo no planejamento, sem passar pela escolha de arquivo. */
   atualizarDoLink?: boolean;
   onFim: () => void;
 }) {
@@ -36,20 +36,26 @@ export function Importar({
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
   const [lendo, setLendo] = useState(false);
-  const [link, setLink] = useState(turmaExistente?.origemLink ?? '');
+  const [link, setLink] = useState(planoExistente?.origemLink ?? '');
   const [linkUsado, setLinkUsado] = useState<string | undefined>();
-  const [id] = useState(() => turmaExistente?.id ?? novoId());
-  const [nome, setNome] = useState(turmaExistente?.nome ?? '');
-  const [disciplina, setDisciplina] = useState(turmaExistente?.disciplina ?? '');
-  const [cor, setCor] = useState(turmaExistente?.cor ?? CORES.find((c) => !coresUsadas.includes(c)) ?? CORES[0]);
+  const [id] = useState(() => planoExistente?.id ?? novoId());
+  const [nome, setNome] = useState(planoExistente?.nome ?? '');
+  const [disciplina, setDisciplina] = useState(planoExistente?.disciplina ?? '');
+  const [ligar, setLigar] = useState<Set<string>>(new Set());
+  const [novas, setNovas] = useState('');
 
   function lerComMapeamento(arquivo: string, aba: Aba, mapeamento: Mapeamento, manual: boolean) {
     try {
-      const resultado = parsePlanilha(aba.linhas, { turmaId: id, mapeamento });
-      if (!turmaExistente) {
+      const resultado = parsePlanilha(aba.linhas, { planejamentoId: id, mapeamento });
+      if (!planoExistente) {
         const nomeAba = /^(planilha|sheet|página)\s*\d*$/i.test(aba.nome) ? '' : aba.nome;
-        setNome(resultado.info.turma ?? (nomeAba || arquivo.replace(/\.[^.]+$/, '')));
+        const n = resultado.info.turma ?? (nomeAba || arquivo.replace(/\.[^.]+$/, ''));
+        setNome(n);
         setDisciplina(resultado.info.disciplina ?? '');
+        // Turmas sem planejamento cujo nome combina (ex.: 2A e 2B → "2ª série") já vêm marcadas.
+        const doPlano = { id, nome: n } as Planejamento;
+        setLigar(new Set(turmas.filter((t) => !t.planejamentoId && sugerirPlanejamento(t.nome, [doPlano])).map((t) => t.id)));
+        if (turmas.length === 0) setNovas(n);
       }
       setErro('');
       setEtapa({ tipo: 'confirmar', arquivo, aba, resultado, mapeamento, manual });
@@ -63,7 +69,7 @@ export function Importar({
     setErro('');
     setAviso('');
     // 1º: colunas que o professor já indicou para esta turma; 2º: modelo Integral; 3º: mapear na mão.
-    const salvo = turmaExistente?.mapeamentoColunas;
+    const salvo = planoExistente?.mapeamentoColunas;
     const doSalvo = salvo ? mapeamentoPorNomes(aba.linhas, salvo) : undefined;
     if (doSalvo) return lerComMapeamento(arquivo, aba, doSalvo, true);
     const integral = detectarIntegral(aba.linhas);
@@ -110,9 +116,9 @@ export function Importar({
   // "Atualizar": busca pelo link salvo assim que a tela abre (uma vez só).
   const jaBuscou = useRef(false);
   useEffect(() => {
-    if (atualizarDoLink && turmaExistente?.origemLink && !jaBuscou.current) {
+    if (atualizarDoLink && planoExistente?.origemLink && !jaBuscou.current) {
       jaBuscou.current = true;
-      buscarLink(turmaExistente.origemLink);
+      buscarLink(planoExistente.origemLink);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -120,13 +126,14 @@ export function Importar({
   async function salvar() {
     if (etapa.tipo !== 'confirmar') return;
     const r = etapa.resultado;
-    await salvarTurma(
+    await salvarPlanejamento(
       {
         id,
-        nome: nome.trim() || 'Turma',
+        nome: nome.trim() || 'Planejamento',
         disciplina: disciplina.trim(),
-        cor,
         origemArquivo: etapa.arquivo,
+        inicio: r.info.inicio,
+        fim: r.info.fim,
         // Link do Google Planilhas (permite "Atualizar" depois); importar por arquivo remove o link.
         ...(linkUsado ? { origemLink: linkUsado } : {}),
         importadoEm: new Date().toISOString(),
@@ -136,6 +143,8 @@ export function Importar({
       r.aulas,
       r.diasSemAula,
     );
+    for (const turmaId of ligar) await db.turmas.update(turmaId, { planejamentoId: id });
+    for (const n of novas.split(',').map((x) => x.trim()).filter(Boolean)) await criarTurma(n, id);
     // Pede ao navegador para não apagar os dados quando faltar espaço.
     navigator.storage?.persist?.().catch(() => {});
     onFim();
@@ -144,7 +153,7 @@ export function Importar({
   return (
     <div className="pilha">
       <div className="linha-titulo">
-        <h2>{turmaExistente ? `${atualizarDoLink ? 'Atualizar' : 'Reimportar'} ${turmaExistente.nome}` : 'Importar planejamento'}</h2>
+        <h2>{planoExistente ? `${atualizarDoLink ? 'Atualizar' : 'Reimportar'} ${planoExistente.nome}` : 'Importar planejamento'}</h2>
         <button className="texto" onClick={onFim}>Cancelar</button>
       </div>
 
@@ -152,7 +161,7 @@ export function Importar({
 
       {etapa.tipo === 'arquivo' && !(atualizarDoLink && (lendo || !erro)) && (
         <>
-          {turmaExistente && <p className="aviso">As aulas atuais desta turma serão substituídas pelas da planilha.</p>}
+          {planoExistente && <p className="aviso">As aulas atuais deste planejamento serão substituídas pelas da planilha.</p>}
 
           <section className="cartao pilha-curta">
             <h3>Pelo link do Google Planilhas</h3>
@@ -238,23 +247,44 @@ export function Importar({
             {etapa.manual ? 'Ajustar colunas' : 'As aulas não estão certas? Ajustar colunas'}
           </button>
           <label className="campo">
-            <span>Nome da turma</span>
-            <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: 3ª série A" />
+            <span>Nome do planejamento</span>
+            <input value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: 2ª série" />
           </label>
           <label className="campo">
             <span>Disciplina</span>
             <input value={disciplina} onChange={(e) => setDisciplina(e.target.value)} placeholder="Ex.: Física" />
           </label>
-          <fieldset className="campo">
-            <legend>Cor</legend>
-            <div className="cores">
-              {CORES.map((c) => (
-                <button key={c} type="button" aria-label={`Cor ${c}`} className={c === cor ? 'ativo' : ''} style={{ background: c }} onClick={() => setCor(c)} />
-              ))}
-            </div>
-          </fieldset>
+          {!planoExistente && (
+            <section className="cartao pilha-curta">
+              <h3>Turmas que seguem este planejamento</h3>
+              {turmas.length > 0 && (
+                <div className="chips">
+                  {turmas.map((t) => {
+                    const sel = ligar.has(t.id);
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        className={sel ? 'chip ativo' : 'chip'}
+                        aria-pressed={sel}
+                        style={sel ? { background: t.cor, borderColor: t.cor } : { borderColor: t.cor }}
+                        onClick={() => setLigar((s) => { const n = new Set(s); if (sel) n.delete(t.id); else n.add(t.id); return n; })}
+                      >
+                        {t.nome}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <label className="campo">
+                <span>{turmas.length ? 'Criar outras turmas' : 'Criar turmas'} (separe por vírgula)</span>
+                <input value={novas} onChange={(e) => setNovas(e.target.value)} placeholder="Ex.: 2A, 2B" />
+              </label>
+              <p className="pequeno suave">Uma planilha pode servir a várias turmas, cada uma com o seu horário.</p>
+            </section>
+          )}
           <button className="primario" disabled={!nome.trim() || etapa.resultado.aulas.length === 0} onClick={salvar}>
-            {turmaExistente ? 'Substituir planejamento' : 'Salvar turma'}
+            {planoExistente ? 'Substituir planejamento' : 'Salvar planejamento'}
           </button>
           {etapa.resultado.aulas.length === 0 && <p className="erro">Nenhuma aula encontrada nesta aba.</p>}
         </>

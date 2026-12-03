@@ -1,43 +1,19 @@
-import { useLiveQuery } from 'dexie-react-hooks';
-import { useMemo, useRef, useState } from 'react';
-import {
-  DIAS_CURTOS, MESES, deIso, ehProva, gradeDoMes, hojeIso, ordenarAulasDoDia, ROTULO_TIPO, somarDias, tituloDia,
-} from '../calendario';
-import { db, ordenarTurmas } from '../dados/db';
-import type { Aula, DiaSemAula, Marcacao, Perfil } from '../modelo/tipos';
-import { calcularPendencias, marcacoesPorAula, ROTULO_MARCACAO, type Pendencia } from '../pendencias';
+import { useRef, useState } from 'react';
+import { ordenarDoDia, type Ocorrencia } from '../agenda';
+import { DIAS_CURTOS, MESES, deIso, ehProva, gradeDoMes, hojeIso, ROTULO_TIPO, somarDias, tituloDia } from '../calendario';
+import { useAgenda, type Agenda } from '../dados/useAgenda';
+import type { Perfil } from '../modelo/tipos';
+import { chaveMarca, ROTULO_MARCACAO } from '../pendencias';
 import { nomeExibido, saudacao } from '../util';
 
-type InfoDia = { aulas: Aula[]; feriados: DiaSemAula[] };
-
 export function Calendario({ perfil, irParaTurmas, abrirAula }: { perfil: Perfil; irParaTurmas: () => void; abrirAula: (id: string) => void }) {
-  const dados = useLiveQuery(async () => {
-    const [turmas, aulas, dias, horarios, marcacoes] = await Promise.all([
-      db.turmas.toArray().then(ordenarTurmas), db.aulas.toArray(), db.diasSemAula.toArray(), db.horarios.toArray(), db.marcacoes.toArray(),
-    ]);
-    return { turmas, aulas, dias, horarios, marcacoes };
-  }, []);
-
+  const agenda = useAgenda();
   const hoje = hojeIso();
   const [selecionado, setSelecionado] = useState(hoje);
   const [mes, setMes] = useState(() => ({ ano: deIso(hoje).getFullYear(), mes: deIso(hoje).getMonth() }));
 
-  const porDia = useMemo(() => {
-    const m = new Map<string, InfoDia>();
-    const pega = (d: string) => m.get(d) ?? m.set(d, { aulas: [], feriados: [] }).get(d)!;
-    dados?.aulas.forEach((a) => pega(a.data).aulas.push(a));
-    dados?.dias.forEach((f) => pega(f.data).feriados.push(f));
-    return m;
-  }, [dados]);
-
-  const marcas = useMemo(() => {
-    const aulas = dados?.aulas ?? [];
-    const marcacoes = dados?.marcacoes ?? [];
-    return { porAula: marcacoesPorAula(aulas, marcacoes), pendencias: calcularPendencias(aulas, marcacoes) };
-  }, [dados]);
-
-  if (!dados) return null;
-  const { turmas, horarios } = dados;
+  if (!agenda) return null;
+  const { turmas, porDia, diasSemAula } = agenda;
   const corDe = new Map(turmas.map((t) => [t.id, t.cor]));
 
   function selecionar(d: string) {
@@ -59,7 +35,7 @@ export function Calendario({ perfil, irParaTurmas, abrirAula }: { perfil: Perfil
     <main className="tela pilha">
       <h1>{saudacao()}, {nomeExibido(perfil)}</h1>
 
-      {turmas.length === 0 && (
+      {agenda.planejamentos.length === 0 && (
         <section className="cartao pilha">
           <p>Para começar, importe a planilha do seu planejamento anual.</p>
           <button className="primario" onClick={irParaTurmas}>Importar planejamento</button>
@@ -76,10 +52,10 @@ export function Calendario({ perfil, irParaTurmas, abrirAula }: { perfil: Perfil
         <div className="cal-grade" role="grid">
           {DIAS_CURTOS.map((d) => <div key={d} className="cal-sem">{d}</div>)}
           {semanas.flat().map((d) => {
-            const info = porDia.get(d);
-            const cores = [...new Set(info?.aulas.map((a) => corDe.get(a.turmaId)).filter(Boolean))];
-            const prova = info?.aulas.some((a) => ehProva(a.tipo));
-            const feriado = !info?.aulas.length && info?.feriados.length ? info.feriados[0].rotulo : undefined;
+            const lista = porDia.get(d) ?? [];
+            const cores = [...new Set(lista.map((o) => corDe.get(o.turmaId)).filter(Boolean))];
+            const prova = lista.some((o) => o.aula && ehProva(o.aula.tipo));
+            const feriado = !lista.length ? diasSemAula.get(d) : undefined;
             const classes = [
               'cal-dia',
               deIso(d).getMonth() !== mes.mes && 'fora',
@@ -108,34 +84,27 @@ export function Calendario({ perfil, irParaTurmas, abrirAula }: { perfil: Perfil
 
       <PainelDia
         dia={selecionado}
-        info={porDia.get(selecionado)}
-        itens={ordenarAulasDoDia(porDia.get(selecionado)?.aulas ?? [], turmas, horarios)}
-        nomeTurma={(id) => turmas.find((t) => t.id === id)?.nome ?? ''}
-        variasTurmas={turmas.length > 1}
+        agenda={agenda}
+        itens={ordenarDoDia(porDia.get(selecionado) ?? [], turmas.map((t) => t.id))}
         mudarDia={(n) => selecionar(somarDias(selecionado, n))}
         abrirAula={abrirAula}
-        marcacoes={marcas.porAula}
-        pendencias={marcas.pendencias}
       />
     </main>
   );
 }
 
 function PainelDia({
-  dia, info, itens, nomeTurma, variasTurmas, mudarDia, abrirAula, marcacoes, pendencias,
+  dia, agenda, itens, mudarDia, abrirAula,
 }: {
-  marcacoes: Map<string, Marcacao>;
-  pendencias: Map<string, Pendencia[]>;
   dia: string;
-  info?: InfoDia;
-  itens: ReturnType<typeof ordenarAulasDoDia>;
-  nomeTurma: (id: string) => string;
-  variasTurmas: boolean;
+  agenda: Agenda;
+  itens: Ocorrencia[];
   mudarDia: (n: number) => void;
   abrirAula: (id: string) => void;
 }) {
   const toque = useRef<{ x: number; y: number } | null>(null);
-  const rotulos = [...new Set(info?.feriados.map((f) => (variasTurmas && itens.length ? `${nomeTurma(f.turmaId)}: ${f.rotulo}` : f.rotulo)))];
+  const feriado = agenda.diasSemAula.get(dia);
+  const turma = (id: string) => agenda.turmas.find((t) => t.id === id)!;
 
   return (
     <section
@@ -155,25 +124,28 @@ function PainelDia({
         <button className="icone" aria-label="Dia seguinte" onClick={() => mudarDia(1)}>›</button>
       </div>
 
-      {rotulos.map((r) => <p key={r} className="chip-feriado">{r}</p>)}
+      {feriado && <p className="chip-feriado">{feriado}</p>}
 
-      {itens.length === 0 && !rotulos.length && <p className="suave vazio">Nenhuma aula neste dia.</p>}
+      {itens.length === 0 && !feriado && <p className="suave vazio">Nenhuma aula neste dia.</p>}
 
       <div className="lista">
-        {itens.map(({ aula, turma, horario }) => (
-          <button key={aula.id} className="item-aula" style={{ borderLeftColor: turma.cor }} onClick={() => abrirAula(aula.id)}>
-            <span className="item-topo">
-              <span className="quando">{horario ? `${horario.inicio}–${horario.fim}` : `${aula.ordemNoDia}ª aula`}</span>
-              <span className="turma" style={{ color: turma.cor }}>{turma.nome}</span>
-              {aula.tipo !== 'aula' && <span className={`selo selo-${aula.tipo}`}>{ROTULO_TIPO[aula.tipo]}</span>}
-              {marcacoes.has(aula.id) && <span className="selo selo-marcada">{ROTULO_MARCACAO[marcacoes.get(aula.id)!.estado]}</span>}
-              {pendencias.has(aula.id) && (
-                <span className="selo selo-pendente">+{pendencias.get(aula.id)!.length} pendente{pendencias.get(aula.id)!.length > 1 ? 's' : ''}</span>
-              )}
-            </span>
-            <span className="tema">{aula.tema}</span>
-          </button>
-        ))}
+        {itens.map((o) => {
+          const t = turma(o.turmaId);
+          const marca = agenda.marcas.get(chaveMarca(o.turmaId, o.indice));
+          const pend = agenda.pendencias.get(o.id)?.length ?? 0;
+          return (
+            <button key={o.id} className="item-aula" style={{ borderLeftColor: t.cor }} onClick={() => abrirAula(o.id)}>
+              <span className="item-topo">
+                <span className="quando">{o.inicio ? `${o.inicio}–${o.fim}` : `${o.ordemNoDia}ª aula`}</span>
+                <span className="turma" style={{ color: t.cor }}>{t.nome}</span>
+                {o.aula && o.aula.tipo !== 'aula' && <span className={`selo selo-${o.aula.tipo}`}>{ROTULO_TIPO[o.aula.tipo]}</span>}
+                {marca && o.aula && <span className="selo selo-marcada">{ROTULO_MARCACAO[marca.estado]}</span>}
+                {pend > 0 && <span className="selo selo-pendente">+{pend} pendente{pend > 1 ? 's' : ''}</span>}
+              </span>
+              <span className={o.aula ? 'tema' : 'tema suave'}>{o.aula?.tema ?? 'Horário livre (o planejamento já terminou)'}</span>
+            </button>
+          );
+        })}
       </div>
     </section>
   );

@@ -1,4 +1,4 @@
-import type { Aula, Horario, TipoAula, Turma } from './modelo/tipos';
+import type { TipoAula } from './modelo/tipos';
 
 export const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 export const DIAS_CURTOS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
@@ -62,26 +62,3 @@ export const ROTULO_TIPO: Record<TipoAula, string> = {
 };
 
 export const ehProva = (t: TipoAula) => t === 'avaliacao' || t === 'reavaliacao';
-
-export type AulaDoDia = { aula: Aula; turma: Turma; horario?: Horario };
-
-/**
- * Ordena as aulas de um dia: as que têm horário vêm primeiro, pelo horário;
- * as sem horário vêm depois, agrupadas por turma (na ordem das turmas) e na ordem das linhas.
- */
-export function ordenarAulasDoDia(aulas: Aula[], turmas: Turma[], horarios: Horario[]): AulaDoDia[] {
-  const posicao = new Map(turmas.map((t, i) => [t.id, i]));
-  const porId = new Map(turmas.map((t) => [t.id, t]));
-  return aulas
-    .filter((a) => porId.has(a.turmaId))
-    .map((a) => {
-      const dia = diaDaSemana(a.data);
-      const horario = horarios.find((h) => h.turmaId === a.turmaId && h.diaSemana === dia && h.ordemNoDia === a.ordemNoDia);
-      return { aula: a, turma: porId.get(a.turmaId)!, horario };
-    })
-    .sort((x, y) => {
-      if (x.horario && y.horario) return x.horario.inicio.localeCompare(y.horario.inicio);
-      if (x.horario || y.horario) return x.horario ? -1 : 1;
-      return posicao.get(x.turma.id)! - posicao.get(y.turma.id)! || x.aula.ordemNoDia - y.aula.ordemNoDia;
-    });
-}

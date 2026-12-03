@@ -38,7 +38,7 @@ describe('planilha de outro modelo', () => {
   });
 
   const mapeamento = { linhaCabecalho: 2, colunas: mapearColunas(outroModelo[2]) };
-  const r = parsePlanilha(outroModelo, { turmaId: 'q', mapeamento });
+  const r = parsePlanilha(outroModelo, { planejamentoId: 'q', mapeamento });
 
   it('lê aulas, ordem no dia, ano e feriado escrito no tema', () => {
     expect(r.aulas.map((a) => [a.data, a.ordemNoDia, a.tema])).toEqual([
@@ -47,7 +47,7 @@ describe('planilha de outro modelo', () => {
       ['2027-03-12', 1, 'Tabela periódica'],
     ]);
     expect(r.aulas[1]).toMatchObject({ metodologias: 'Exercícios em dupla', ajustes: 'trazer tabela' });
-    expect(r.diasSemAula).toEqual([{ turmaId: 'q', data: '2027-04-21', rotulo: 'Feriado – Tiradentes' }]);
+    expect(r.diasSemAula).toEqual([{ planejamentoId: 'q', data: '2027-04-21', rotulo: 'Feriado – Tiradentes' }]);
   });
 
   it('o mapeamento salvo por nome funciona com as colunas em outra ordem', () => {
@@ -56,7 +56,7 @@ describe('planilha de outro modelo', () => {
     const reordenada = outroModelo.map((l) => [l[1], l[0], l[2], l[3], l[4]]);
     const m = mapeamentoPorNomes(reordenada, nomes)!;
     expect(m.colunas).toMatchObject({ data: 1, tema: 0 });
-    expect(parsePlanilha(reordenada, { turmaId: 'q', mapeamento: m }).aulas).toHaveLength(3);
+    expect(parsePlanilha(reordenada, { planejamentoId: 'q', mapeamento: m }).aulas).toHaveLength(3);
   });
 
   it('mapeamento salvo não serve se a planilha perdeu uma coluna', () => {
@@ -65,6 +65,6 @@ describe('planilha de outro modelo', () => {
   });
 
   it('exige data e tema', () => {
-    expect(() => parsePlanilha(outroModelo, { turmaId: 'q', mapeamento: { linhaCabecalho: 2, colunas: { data: 0 } } })).toThrow(/tema/);
+    expect(() => parsePlanilha(outroModelo, { planejamentoId: 'q', mapeamento: { linhaCabecalho: 2, colunas: { data: 0 } } })).toThrow(/tema/);
   });
 });
